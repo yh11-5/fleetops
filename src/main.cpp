@@ -74,6 +74,9 @@ int main(int argc, char* argv[])
 
     std::signal(SIGINT, signalHandler);
     std::signal(SIGTERM, signalHandler);
+    // 忽略 SIGPIPE：客户端断开时向已关闭 socket 写数据不应崩溃服务器
+    // （网络服务器标准做法，配合非阻塞写 + 错误码处理）
+    std::signal(SIGPIPE, SIG_IGN);
 
     g_node = std::make_shared<fleetops::FleetOpsNode>(demo_mode);
 

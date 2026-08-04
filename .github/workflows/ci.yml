@@ -1,0 +1,27 @@
+name: FleetOps CI
+
+on: [push, pull_request]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          apt-get update && apt-get install -y libgtest-dev
+
+      - name: Build
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          colcon build --packages-select fleetops \
+            --cmake-args -DBUILD_TESTS=ON
+
+      - name: Run unit tests
+        run: |
+          . /opt/ros/jazzy/setup.sh
+          . install/setup.sh
+          ./build/fleetops/test_fleetops

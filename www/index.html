@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetOps — 机器人作战指挥中心</title>
+<style>
+:root {
+  --bg-deep: #020408;
+  --bg-panel: rgba(8, 16, 30, 0.88);
+  --bg-card: rgba(12, 22, 40, 0.75);
+  --cyan: #00d4ff;
+  --dim: rgba(0, 212, 255, 0.06);
+  --green: #00e676;
+  --amber: #ffab00;
+  --red: #ff1744;
+  --text-p: #c8d6e5;
+  --text-s: #5a7a99;
+  --text-dim: #2a4a66;
+  --mono: 'JetBrains Mono', 'SF Mono', 'Consolas', monospace;
+  --sans: 'Inter', -apple-system, 'Segoe UI', sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:var(--sans);background:var(--bg-deep);color:var(--text-p);
+  height:100vh;overflow:hidden;display:flex;flex-direction:column
+}
+
+/* ── TOP BAR ─────────────────────────────────────────── */
+.top-bar{
+  background:var(--bg-panel);border-bottom:1px solid rgba(0,200,255,0.08);
+  padding:0 24px;height:44px;display:flex;align-items:center;gap:20px;flex-shrink:0
+}
+.top-bar::after{
+  content:'';position:absolute;bottom:0;left:5%;right:5%;
+  height:1px;background:linear-gradient(90deg,transparent,rgba(0,212,255,0.12),transparent)
+}
+.brand{
+  font-family:var(--mono);font-size:13px;font-weight:700;color:var(--cyan);
+  letter-spacing:3px;text-transform:uppercase;display:flex;align-items:center;gap:10px
+}
+.brand-dot{width:5px;height:5px;background:var(--cyan);border-radius:50%;box-shadow:0 0 8px var(--cyan);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+.top-center{flex:1;text-align:center;font-family:var(--mono);font-size:9px;color:var(--text-dim);letter-spacing:2px}
+.top-right{display:flex;align-items:center;gap:16px}
+.conn-stat{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--text-s)}
+.conn-dot{width:5px;height:5px;border-radius:50%;background:var(--red);transition:.3s}
+.conn-dot.on{background:var(--green);box-shadow:0 0 10px rgba(0,230,118,0.5)}
+.mode-tag{
+  font-size:8px;padding:2px 10px;border-radius:10px;font-family:var(--mono);letter-spacing:1px;text-transform:uppercase
+}
+.mode-tag.idle{background:rgba(255,255,255,0.03);color:var(--text-dim);border:1px solid rgba(255,255,255,0.05)}
+.mode-tag.teleop{background:rgba(0,212,255,0.08);color:var(--cyan);border:1px solid rgba(0,212,255,0.15)}
+.mode-tag.explore{background:rgba(0,230,118,0.08);color:var(--green);border:1px solid rgba(0,230,118,0.15)}
+
+/* ── MAIN ────────────────────────────────────────────── */
+.main{flex:1;display:flex;overflow:hidden}
+
+/* ── LEFT ────────────────────────────────────────────── */
+.left-panel{width:270px;background:var(--bg-panel);border-right:1px solid rgba(0,200,255,0.05);padding:12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex-shrink:0}
+.sect-title{font-size:8px;font-family:var(--mono);letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;padding-bottom:4px;border-bottom:1px solid rgba(0,200,255,0.04);margin-bottom:2px}
+
+/* agent card */
+.agent-card{
+  background:var(--bg-card);border:1px solid rgba(0,200,255,0.06);
+  border-radius:6px;padding:10px;transition:.3s
+}
+.agent-card:hover{border-color:rgba(0,200,255,0.12)}
+.agent-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.agent-name{font-family:var(--mono);font-size:11px;font-weight:600}
+.agent-name.prime{color:var(--cyan)}
+.agent-stat{font-size:7px;font-family:var(--mono);letter-spacing:1px;padding:1px 6px;border-radius:6px;text-transform:uppercase}
+.agent-stat.a{background:rgba(0,230,118,0.08);color:var(--green);border:1px solid rgba(0,230,118,0.12)}
+.agent-stat.i{background:rgba(255,255,255,0.03);color:var(--text-dim);border:1px solid rgba(255,255,255,0.04)}
+.agent-stat.c{background:rgba(255,171,0,0.08);color:var(--amber);border:1px solid rgba(255,171,0,0.12)}
+.agent-stat.e{background:rgba(255,23,68,0.08);color:var(--red);border:1px solid rgba(255,23,68,0.12)}
+.agent-tel{display:grid;grid-template-columns:1fr 1fr;gap:2px;font-family:var(--mono);font-size:9px}
+.agent-tel .l{color:var(--text-dim)}.agent-tel .v{color:var(--text-s);text-align:right}
+
+/* teleop */
+.ctrl-box{background:var(--bg-card);border:1px solid rgba(0,200,255,0.06);border-radius:6px;padding:10px}
+.dpad{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;max-width:130px;margin:8px auto}
+.dpad button{
+  background:rgba(255,255,255,0.02);border:1px solid rgba(0,200,255,0.08);
+  color:var(--text-s);font-size:12px;padding:8px;border-radius:5px;cursor:pointer;transition:.12s
+}
+.dpad button:hover{background:var(--dim);border-color:rgba(0,212,255,0.2);color:var(--cyan)}
+.dpad button:active{transform:scale(0.93)}
+.dpad .empty{visibility:hidden}
+.dpad .sbtn{background:rgba(255,23,68,0.06);border-color:rgba(255,23,68,0.12);color:var(--red)}
+.dpad .sbtn:hover{background:rgba(255,23,68,0.1);border-color:rgba(255,23,68,0.2)}
+.spd-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.spd-row label{font-size:8px;letter-spacing:1px;color:var(--text-dim);font-family:var(--mono)}
+.spd-row input[type=range]{flex:1;height:2px;-webkit-appearance:none;background:linear-gradient(90deg,rgba(0,212,255,0.12),rgba(0,212,255,0.35));border-radius:2px;outline:none}
+.spd-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:var(--bg-deep);border:2px solid var(--cyan);cursor:pointer;box-shadow:0 0 6px rgba(0,212,255,0.3)}
+.spd-row .sv{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--cyan);min-width:36px;text-align:right}
+.act-row{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}
+.act-row button{padding:5px;border-radius:5px;border:1px solid rgba(0,200,255,0.08);font-size:8px;font-family:var(--mono);font-weight:600;cursor:pointer;letter-spacing:1px;transition:.12s;background:rgba(255,255,255,0.02);color:var(--text-s)}
+.act-row button:hover{background:var(--dim);color:var(--cyan);border-color:rgba(0,212,255,0.18)}
+.act-row .danger{border-color:rgba(255,23,68,0.12);color:var(--red)}
+.act-row .danger:hover{background:rgba(255,23,68,0.06);border-color:rgba(255,23,68,0.18)}
+
+/* ── CENTER ──────────────────────────────────────────── */
+.center-panel{flex:1;background:#000;position:relative;overflow:hidden}
+#lidar-canvas{width:100%;height:100%;display:block}
+.hud-corner{position:absolute;width:14px;height:14px;border-color:rgba(0,212,255,0.1);border-style:solid}
+.hud-corner.tl{top:8px;left:8px;border-width:1px 0 0 1px}
+.hud-corner.tr{top:8px;right:8px;border-width:1px 1px 0 0}
+.hud-corner.bl{bottom:8px;left:8px;border-width:0 0 1px 1px}
+.hud-corner.br{bottom:8px;right:8px;border-width:0 1px 1px 0}
+.radar-hud{position:absolute;bottom:10px;left:10px;font-family:var(--mono);font-size:8px;color:var(--cyan);background:rgba(0,0,0,0.7);padding:3px 8px;border-radius:3px;border:1px solid rgba(0,212,255,0.06);letter-spacing:0.5px;z-index:2}
+
+/* ── RIGHT ───────────────────────────────────────────── */
+.right-panel{width:290px;background:var(--bg-panel);border-left:1px solid rgba(0,200,255,0.05);padding:12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex-shrink:0}
+
+.det-box{background:var(--bg-card);border:1px solid rgba(0,200,255,0.06);border-radius:6px;padding:10px}
+.det-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.det-hdr .t{font-size:8px;font-family:var(--mono);letter-spacing:2px;color:var(--text-dim);text-transform:uppercase}
+.det-hdr .tm{font-size:8px;font-family:var(--mono);color:var(--text-dim)}
+#det-list{display:flex;flex-direction:column;gap:4px;min-height:40px}
+.det-item{display:flex;align-items:center;gap:8px;padding:5px 8px;background:rgba(255,255,255,0.02);border:1px solid rgba(0,200,255,0.04);border-radius:5px;font-size:10px}
+.det-item .tag{font-size:7px;font-weight:700;padding:1px 7px;border-radius:6px;letter-spacing:0.5px;background:rgba(0,212,255,0.08);color:var(--cyan);border:1px solid rgba(0,212,255,0.1);text-transform:uppercase}
+.det-item .cbar{flex:1;height:2px;background:rgba(255,255,255,0.04);border-radius:2px;overflow:hidden;max-width:70px}
+.det-item .cbar .fl{height:100%;border-radius:2px;transition:width .4s}
+.det-item .cbar .fl.h{background:linear-gradient(90deg,var(--green),#00c853)}
+.det-item .cbar .fl.m{background:linear-gradient(90deg,var(--amber),#ffd600)}
+.det-item .cbar .fl.l{background:linear-gradient(90deg,var(--red),#d50000)}
+.det-item .pct{font-family:var(--mono);font-size:9px;color:var(--text-s);min-width:28px;text-align:right}
+.det-act{display:flex;gap:4px;margin-top:8px}
+.det-act button{padding:5px 8px;border-radius:5px;font-size:8px;font-family:var(--mono);font-weight:600;cursor:pointer;letter-spacing:1px;transition:.12s}
+.btn-scan{flex:1;border:1px solid rgba(0,212,255,0.1);background:rgba(0,212,255,0.05);color:var(--cyan)}
+.btn-scan:hover{background:rgba(0,212,255,0.08)}
+.btn-poll{border:1px solid rgba(255,255,255,0.04);background:rgba(255,255,255,0.02);color:var(--text-s)}
+.btn-poll:hover{background:rgba(255,255,255,0.04)}
+
+.log-box{flex:1;background:var(--bg-card);border:1px solid rgba(0,200,255,0.06);border-radius:6px;padding:8px;display:flex;flex-direction:column}
+.log-hdr{font-size:8px;font-family:var(--mono);letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;padding-bottom:4px;border-bottom:1px solid rgba(0,200,255,0.04);margin-bottom:6px}
+#event-log{flex:1;overflow-y:auto;font-family:var(--mono);font-size:8px;line-height:1.8}
+#event-log::-webkit-scrollbar{width:2px}
+#event-log::-webkit-scrollbar-thumb{background:var(--text-dim);border-radius:2px}
+.le{padding:1px 0}.lt{color:var(--text-dim)}.lm{color:var(--text-s)}.lm.s{color:var(--cyan)}.lm.w{color:var(--amber)}.lm.e{color:var(--red)}
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="brand"><span class="brand-dot"></span>FleetOps</div>
+  <div class="top-center">MULTI-AGENT CONTROL · REAL-TIME FLEET MANAGEMENT</div>
+  <div class="top-right">
+    <span class="mode-tag idle" id="mode-tag">IDLE</span>
+    <div class="conn-stat">
+      <span class="conn-dot" id="conn-dot"></span>
+      <span id="conn-text">DISCONNECTED</span>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="left-panel">
+
+    <div class="sect-title">● Fleet (1 unit)</div>
+    <div id="fleet-list"></div>
+
+    <div class="sect-title">● Teleoperation</div>
+    <div class="ctrl-box">
+      <div style="font-size:9px;font-family:var(--mono);color:var(--text-s);margin-bottom:4px">PRIMARY: AGENT-01</div>
+      <div class="dpad">
+        <div class="empty"></div><button data-cmd="forward">↑</button><div class="empty"></div>
+        <button data-cmd="left">←</button><button data-cmd="stop" class="sbtn">◼</button><button data-cmd="right">→</button>
+        <div class="empty"></div><button data-cmd="backward">↓</button><div class="empty"></div>
+      </div>
+      <div class="spd-row">
+        <label>SPD</label>
+        <input type="range" id="speed-slider" min="0.05" max="1.0" step="0.05" value="0.30">
+        <span class="sv" id="speed-display">0.30</span>
+      </div>
+      <div class="act-row">
+        <button onclick="sendCmd('explore')">⟳ EXPLORE</button>
+        <button onclick="sendCmd('stop')" class="danger">⏻ HALT</button>
+      </div>
+    </div>
+
+    <div class="sect-title">● Threat Meter</div>
+    <div style="background:var(--bg-card);border:1px solid rgba(0,200,255,0.06);border-radius:6px;padding:10px">
+      <div style="display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9px">
+        <span style="color:var(--text-dim);letter-spacing:1px">THREAT LEVEL</span>
+        <div style="flex:1;height:4px;background:rgba(255,255,255,0.03);border-radius:2px;overflow:hidden">
+          <div class="fl" id="threat-bar" style="height:100%;border-radius:2px;transition:width .5s"></div>
+        </div>
+        <span id="threat-pct" style="font-weight:700;font-size:12px;min-width:32px;text-align:right;color:var(--green)">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="center-panel">
+    <canvas id="lidar-canvas"></canvas>
+    <span class="hud-corner tl"></span><span class="hud-corner tr"></span>
+    <span class="hud-corner bl"></span><span class="hud-corner br"></span>
+    <div class="radar-hud" id="radar-hud">▶ SCANNING</div>
+  </div>
+
+  <div class="right-panel">
+    <div class="sect-title">● Intelligence</div>
+    <div class="det-box">
+      <div class="det-hdr">
+        <span class="t">Object Detection</span>
+        <span class="tm" id="ai-timing">—</span>
+      </div>
+      <div id="det-list"><div style="color:var(--text-dim);font-size:9px;text-align:center;padding:10px">SCANNING...</div></div>
+      <div class="det-act">
+        <button class="btn-scan" onclick="runDetection()">▶ SCAN</button>
+        <button class="btn-poll" onclick="fetchStatus()">⟳ POLL</button>
+      </div>
+    </div>
+
+    <div class="sect-title">● Mission Log</div>
+    <div class="log-box">
+      <div id="event-log">
+        <div class="le"><span class="lt">[SYS]</span> <span class="lm s">FleetOps initialized</span></div>
+        <div class="le"><span class="lt">[SYS]</span> <span class="lm">Awaiting connection...</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const WS_URL = `ws://${location.host}/ws`;
+let ws = null, rt = null;
+
+function connect(){
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    document.getElementById('conn-dot').className = 'conn-dot on';
+    document.getElementById('conn-text').textContent = 'CONNECTED';
+    addLog('Link established', 's');
+  };
+  ws.onclose = () => {
+    document.getElementById('conn-dot').className = 'conn-dot';
+    document.getElementById('conn-text').textContent = 'RECONNECTING...';
+    addLog('Link lost', 'e');
+    rt = setTimeout(connect, 2000);
+  };
+  ws.onmessage = (e) => { try { handleMessage(JSON.parse(e.data)); } catch(_) {} };
+}
+
+// ── Fake fleet agents ─────────────────────────────────
+  const FLEET = [
+  { id: 'AGENT-01', x: 0, y: 0, vx: 0, vy: 0, status: 'ACTIVE', battery: 87, prime: true },
+];
+let realData = null; // data from WebSocket
+let wsConnected = false;
+
+function handleMessage(data) {
+  if (data.type === 'state') {
+    realData = data;
+    if (data.x !== undefined) { FLEET[0].x = data.x; FLEET[0].y = data.y; }
+    if (typeof data.v !== 'undefined') { FLEET[0].vx = data.v; }
+    updateFleetUI(data);
+  }
+}
+
+function updateFleetUI(data) {
+  const tag = document.getElementById('mode-tag');
+  if (data.mode) {
+    tag.textContent = data.mode.toUpperCase();
+    tag.className = 'mode-tag ' + data.mode;
+    FLEET[0].status = data.mode.toUpperCase();
+  }
+
+  // Threat
+  const obs = data.obstacles || 0;
+  const pct = Math.min(100, obs * 20);
+  const bar = document.getElementById('threat-bar');
+  bar.style.width = pct + '%';
+  bar.style.background = pct > 60 ? 'var(--red)' : pct > 30 ? 'var(--amber)' : 'var(--green)';
+  const tp = document.getElementById('threat-pct');
+  tp.textContent = pct + '%';
+  tp.style.color = pct > 60 ? 'var(--red)' : pct > 30 ? 'var(--amber)' : 'var(--green)';
+
+  // Radar HUD
+  if (data.lidar && data.lidar.length > 0) {
+    lidarData = data.lidar;
+    document.getElementById('radar-hud').textContent = '▶ ' + data.lidar.length + ' PTS';
+  }
+}
+
+// ── Fleet rendering ───────────────────────────────────
+function renderFleet() {
+  let html = '';
+  FLEET.forEach(a => {
+    const sc = a.status === 'ACTIVE' || a.status === 'PATROL' ? 'a' :
+              a.status === 'CHARGING' ? 'c' : 'i';
+    const nm = a.prime ? 'agent-name prime' : 'agent-name';
+    html += `<div class="agent-card">
+      <div class="agent-hdr">
+        <span class="${nm}">${a.id}</span>
+        <span class="agent-stat ${sc}">${a.status}</span>
+      </div>
+      <div class="agent-tel">
+        <span class="l">POS</span><span class="v">${a.x.toFixed(2)}, ${a.y.toFixed(2)}</span>
+        <span class="l">SPD</span><span class="v">${Math.hypot(a.vx, a.vy).toFixed(2)}</span>
+        <span class="l">BAT</span><span class="v">${a.battery}%</span>
+        <span class="l">OBS</span><span class="v">—</span>
+      </div>
+    </div>`;
+  });
+  document.getElementById('fleet-list').innerHTML = html;
+}
+
+// ── REST ──────────────────────────────────────────────
+function sendCmd(a) {
+  const s = document.getElementById('speed-slider').value;
+  fetch(`/api/cmd?cmd=${a}&speed=${s}`)
+    .then(r => r.json())
+    .then(d => {
+      if (d && d.status === 'ok') addLog('CMD: ' + a.toUpperCase(), 's');
+      else addLog('CMD REJECTED: ' + a, 'w');
+    })
+    .catch(() => addLog('CMD FAILED: ' + a, 'e'));
+}
+
+function fetchStatus() {
+  document.getElementById('ai-timing').textContent = 'POLLING...';
+  fetch('/api/status').then(r => r.json()).then(d => {
+    document.getElementById('ai-timing').textContent = 'OK';
+    if (d.x !== undefined) { FLEET[0].x = d.x; FLEET[0].y = d.y; }
+    addLog('Status polled', '');
+  }).catch(() => {
+    document.getElementById('ai-timing').textContent = 'FAILED';
+    addLog('Status poll failed', 'e');
+  });
+}
+
+function runDetection() {
+  document.getElementById('ai-timing').textContent = 'RUNNING...';
+  document.getElementById('det-list').innerHTML = '<div style="color:var(--text-dim);font-size:9px;text-align:center;padding:10px">SCANNING...</div>';
+  addLog('AI scan', 's');
+  fetch('/api/detect').then(r => r.json()).then(d => {
+    document.getElementById('ai-timing').textContent = d.inference_time_ms.toFixed(1) + 'ms';
+    const list = document.getElementById('det-list');
+    if (!d.detections || d.detections.length === 0) {
+      list.innerHTML = '<div style="color:var(--text-dim);font-size:9px;text-align:center;padding:10px">NO TARGETS</div>';
+      return;
+    }
+    let h = '';
+    d.detections.forEach(det => {
+      const pct = (det.confidence * 100).toFixed(0);
+      const cls = det.confidence > 0.8 ? 'h' : det.confidence > 0.5 ? 'm' : 'l';
+      h += '<div class="det-item"><span class="tag">' + det.label + '</span>'
+        + '<div class="cbar"><div class="fl ' + cls + '" style="width:' + pct + '%"></div></div>'
+        + '<span class="pct">' + pct + '%</span></div>';
+    });
+    list.innerHTML = h;
+    addLog('Detected ' + d.detections.length + ' obj(s)', 's');
+  }).catch(() => {
+    document.getElementById('ai-timing').textContent = 'FAILED';
+    document.getElementById('det-list').innerHTML = '<div style="color:var(--red);font-size:9px;text-align:center;padding:10px">DETECTION FAILED</div>';
+    addLog('AI detection failed', 'e');
+  });
+}
+
+// ── Teleop ────────────────────────────────────────────
+document.querySelectorAll('[data-cmd]').forEach(b => {
+  b.addEventListener('click', () => sendCmd(b.dataset.cmd));
+});
+document.addEventListener('keydown', e => {
+  const m = {'ArrowUp':'forward','ArrowDown':'backward','ArrowLeft':'left','ArrowRight':'right',' ':'stop','e':'explore','E':'explore'};
+  if (m[e.key]) { e.preventDefault(); sendCmd(m[e.key]); }
+});
+document.getElementById('speed-slider').addEventListener('input', function() {
+  document.getElementById('speed-display').textContent = this.value;
+});
+
+// ── LIDAR ─────────────────────────────────────────────
+const canvas = document.getElementById('lidar-canvas');
+const ctx = canvas.getContext('2d');
+let scanAngle = 0, lidarData = null;
+
+function resizeCanvas() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  canvas.width = r.width * (window.devicePixelRatio||1);
+  canvas.height = r.height * (window.devicePixelRatio||1);
+  canvas.style.width = r.width + 'px'; canvas.style.height = r.height + 'px';
+  ctx.scale(window.devicePixelRatio||1, 1);
+  drawRadar();
+}
+
+function drawRadar() {
+  const w = canvas.width/(window.devicePixelRatio||1);
+  const h = canvas.height/(window.devicePixelRatio||1);
+  const cx = w/2, cy = h/2, mr = Math.min(cx,cy)*0.82;
+
+  ctx.clearRect(0,0,w,h);
+  const g = ctx.createRadialGradient(cx,cy,0,cx,cy,mr);
+  g.addColorStop(0,'#050d1a'); g.addColorStop(0.6,'#020812'); g.addColorStop(1,'#000204');
+  ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+
+  // Rings
+  for (let r of [0.2,0.4,0.6,0.8,1.0]) {
+    ctx.beginPath(); ctx.arc(cx,cy,mr*r,0,Math.PI*2);
+    ctx.strokeStyle = 'rgba(0,212,255,'+((1-r)*0.05)+')'; ctx.lineWidth = 0.5; ctx.stroke();
+  }
+
+  // Ticks
+  for (let a = 0; a < 360; a += 15) {
+    const rad = a*Math.PI/180;
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(rad)*mr*0.94,cy+Math.sin(rad)*mr*0.94);
+    ctx.lineTo(cx+Math.cos(rad)*mr,cy+Math.sin(rad)*mr);
+    ctx.strokeStyle = 'rgba(0,212,255,0.03)'; ctx.lineWidth = 0.5; ctx.stroke();
+  }
+
+  // Cross
+  ctx.strokeStyle = 'rgba(0,212,255,0.03)'; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(cx-mr,cy); ctx.lineTo(cx+mr,cy);
+  ctx.moveTo(cx,cy-mr); ctx.lineTo(cx,cy+mr); ctx.stroke();
+
+  // Sweep
+  scanAngle += 0.025;
+  ctx.beginPath(); ctx.moveTo(cx,cy);
+  ctx.lineTo(cx+Math.cos(scanAngle)*mr,cy+Math.sin(scanAngle)*mr);
+  ctx.strokeStyle = 'rgba(0,212,255,0.1)'; ctx.lineWidth = 1; ctx.stroke();
+
+  // LIDAR from server
+  const n = lidarData ? lidarData.length : 0;
+  if (n > 0) {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI+(i/n)*Math.PI*2, d = lidarData[i]/6.0;
+      if (d > 0.95) continue;
+      const px = cx+Math.cos(a)*mr*d, py = cy+Math.sin(a)*mr*d;
+      ctx.fillStyle = d < 0.2 ? 'rgba(255,23,68,0.7)' : d < 0.4 ? 'rgba(255,171,0,0.6)' : 'rgba(0,212,255,0.4)';
+      ctx.beginPath(); ctx.arc(px,py,2,0,Math.PI*2); ctx.fill();
+    }
+  }
+
+  // Real agent position on radar
+  const agent = FLEET[0];
+  if (agent) {
+    const d = Math.hypot(agent.x, agent.y) / 6.0;
+    if (d <= 0.95) {
+      const ang = Math.atan2(agent.y, agent.x);
+      const px = cx+Math.cos(ang)*mr*d, py = cy+Math.sin(ang)*mr*d;
+      ctx.shadowColor = 'rgba(0,212,255,0.5)'; ctx.shadowBlur = 15;
+      ctx.fillStyle = 'rgba(0,212,255,0.9)';
+      ctx.beginPath(); ctx.arc(px,py,5,0,Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(0,212,255,0.3)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(px,py,9,-Math.PI/4,Math.PI/4); ctx.stroke();
+      ctx.fillStyle = 'rgba(0,212,255,0.6)'; ctx.font = '8px monospace';
+      ctx.fillText('AGENT-01', px+8, py+3);
+    }
+  }
+
+  requestAnimationFrame(drawRadar);
+}
+
+window.addEventListener('resize', resizeCanvas);
+setTimeout(resizeCanvas, 100);
+
+// ── Log ───────────────────────────────────────────────
+function addLog(msg, cls = '') {
+  const log = document.getElementById('event-log');
+  const t = new Date().toLocaleTimeString();
+  const e = document.createElement('div'); e.className = 'le';
+  e.innerHTML = '<span class="lt">['+t+']</span> <span class="lm '+cls+'">'+msg+'</span>';
+  log.appendChild(e); log.scrollTop = log.scrollHeight;
+  while (log.children.length > 200) log.removeChild(log.firstChild);
+}
+
+// ── Fleet UI update timer ─────────────────────────────
+setInterval(renderFleet, 1000);
+
+// ── Init ──────────────────────────────────────────────
+addLog('FleetOps ready', 's');
+connect();
+</script>
+</body>
+</html>

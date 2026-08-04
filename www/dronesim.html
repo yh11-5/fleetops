@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linkage Demo — 三项目联合态势显示</title>
+<style>
+:root{--bg:#020408;--panel:rgba(8,16,30,0.9);--card:rgba(12,22,40,0.75);--cyan:#00d4ff;--green:#00e676;--amber:#ffab00;--red:#ff1744;--text:#c8d6e5;--dim:#5a7a99;--mono:'Consolas','Courier New',monospace}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:Inter,sans-serif;height:100vh;overflow:hidden}
+.top{background:var(--panel);border-bottom:1px solid rgba(0,200,255,0.08);padding:0 20px;height:44px;display:flex;align-items:center;gap:16px}
+.brand{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--cyan);letter-spacing:2px;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.brand-dot{width:5px;height:5px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+.main{display:flex;height:calc(100vh-44px)}
+.left{width:270px;background:var(--panel);border-right:1px solid rgba(0,200,255,0.05);padding:12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.center{flex:1;position:relative;background:#000;overflow:hidden}
+#c{width:100%;height:100%;display:block}
+.right{width:290px;background:var(--panel);border-left:1px solid rgba(0,200,255,0.05);padding:12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.sect{font-size:8px;font-family:var(--mono);letter-spacing:2px;color:var(--dim);text-transform:uppercase;padding-bottom:4px;border-bottom:1px solid rgba(0,200,255,0.04)}
+.card{background:var(--card);border:1px solid rgba(0,200,255,0.06);border-radius:6px;padding:10px}
+.r{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;padding:3px 0}
+.r .l{color:var(--dim)}.r .v{color:var(--text)}
+.btn{padding:8px;border-radius:6px;border:1px solid rgba(0,212,255,0.12);background:rgba(0,212,255,0.06);color:var(--cyan);font-size:10px;font-family:var(--mono);font-weight:600;cursor:pointer;letter-spacing:1px;transition:.15s;width:100%}
+.btn:hover{background:rgba(0,212,255,0.1);border-color:var(--cyan);box-shadow:0 0 20px rgba(0,212,255,0.1)}}
+.leg{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.li{display:flex;align-items:center;gap:5px;font-size:8px;font-family:var(--mono);padding:2px 6px;background:rgba(255,255,255,0.02);border:1px solid rgba(0,200,255,0.04);border-radius:3px}
+.ld{width:5px;height:5px;border-radius:50%}
+#st{font-size:8px;font-family:var(--mono);color:var(--dim);padding:4px 6px;border-radius:3px;background:rgba(255,255,255,0.02)}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.si{background:rgba(255,255,255,0.02);border:1px solid rgba(0,200,255,0.04);border-radius:4px;padding:5px;text-align:center}
+.si .v{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--cyan)}
+.si .l{font-size:7px;text-transform:uppercase;color:var(--dim);letter-spacing:1px}
+.hc{position:absolute;width:12px;height:12px;border-color:rgba(0,212,255,0.1);border-style:solid}
+.hc.tl{top:8px;left:8px;border-width:1px 0 0 1px}
+.hc.tr{top:8px;right:8px;border-width:1px 1px 0 0}
+.hc.bl{bottom:8px;left:8px;border-width:0 0 1px 1px}
+.hc.br{bottom:8px;right:8px;border-width:0 1px 1px 0}
+</style>
+</head>
+<body>
+<div class="top">
+<div class="brand"><span class="brand-dot"></span>Linkage Demo</div>
+<div style="flex:1;text-align:center;font-size:9px;font-family:var(--mono);color:var(--dim)" id="hs">DroneSim to FleetOps</div>
+</div>
+<div class="main">
+<div class="left">
+<div class="sect">&#9679; Control</div>
+<button class="btn" onclick="load()">&#9654; LOAD DRONESIM DATA</button>
+<div id="st">Ready. Click to load trajectory data.</div>
+<div class="sect" style="margin-top:6px">&#9679; Formation</div>
+<div class="leg" id="leg"></div>
+<div class="sect" style="margin-top:6px">&#9679; Link Status</div>
+<div class="card">
+<div class="r"><span class="l">Sim</span><span class="v">DroneSim</span></div>
+<div class="r"><span class="l">Data</span><span class="v">JSON File</span></div>
+<div class="r"><span class="l">Proto</span><span class="v">HTTP / FS</span></div>
+<div class="r"><span class="l">UI</span><span class="v">Canvas 2D</span></div>
+</div>
+</div>
+<div class="center">
+<canvas id="c"></canvas>
+<span class="hc tl"></span><span class="hc tr"></span>
+<span class="hc bl"></span><span class="hc br"></span>
+<div style="position:absolute;bottom:8px;left:8px;font-family:var(--mono);font-size:8px;color:var(--cyan);background:rgba(0,0,0,0.6);padding:2px 6px;border-radius:3px;border:1px solid rgba(0,212,255,0.06)" id="si">STANDING BY</div>
+</div>
+<div class="right">
+<div class="sect">&#9679; Fleet Stats</div>
+<div class="sg">
+<div class="si"><div class="v" id="sc">0</div><div class="l">Drones</div></div>
+<div class="si"><div class="v" id="sp">0</div><div class="l">Points</div></div>
+<div class="si"><div class="v" id="sr">0</div><div class="l">Range(m)</div></div>
+<div class="si"><div class="v" id="ss">-</div><div class="l">Source</div></div>
+</div>
+<div class="sect" style="margin-top:8px">&#9679; Scenario</div>
+<div class="card">
+<div class="r"><span class="l">Name</span><span class="v">swarm_attack</span></div>
+<div class="r"><span class="l">Types</span><span class="v" id="stypes">-</span></div>
+<div class="r"><span class="l">Duration</span><span class="v">15s</span></div>
+<div class="r"><span class="l">Rate</span><span class="v">10Hz</span></div>
+</div>
+<div class="sect" style="margin-top:8px">&#9679; Bounds</div>
+<div class="card">
+<div class="r"><span class="l">X</span><span class="v" id="sxr">-</span></div>
+<div class="r"><span class="l">Y</span><span class="v" id="syr">-</span></div>
+</div>
+</div>
+</div>
+<script>
+var C=['#00d4ff','#00e676','#ffab00','#ff1744','#7c4dff'];
+async function load(){
+  var s=document.getElementById('st');
+  s.textContent='Loading...';
+  document.getElementById('hs').textContent='LOADING';
+  try{
+    var r=await fetch('/api/trajectory');
+    var d=await r.json();
+    if(!d.drones||d.drones.length===0){s.textContent='No data';return;}
+    draw(d);
+    s.textContent='Loaded '+d.drones.length+' drones / '+d.source;
+    document.getElementById('hs').textContent='DATA LOADED - '+d.drones.length+' DRONES';
+  }catch(e){s.textContent='Error: '+e.message;}
+}
+function draw(data){
+  var c=document.getElementById('c'),ctx=c.getContext('2d');
+  var W=c.parentElement.clientWidth,H=c.parentElement.clientHeight;
+  c.width=W*2;c.height=H*2;c.style.width=W+'px';c.style.height=H+'px';
+  ctx.scale(2,2);
+  var cx=W/2,cy=H/2,mr=Math.min(W,H)*0.38;
+  var mnX=Inf,mxX=-Inf,mnY=Inf,mxY=-Inf;
+  data.drones.forEach(function(d){d.path.forEach(function(p){
+    if(p[0]<mnX)mnX=p[0];if(p[0]>mxX)mxX=p[0];
+    if(p[1]<mnY)mnY=p[1];if(p[1]>mxY)mxY=p[1];
+  })});
+  var range=Math.max(mxX-mnX,mxY-mnY,1),sc=Math.min(W,H)*0.35/range;
+  var ox=cx-(mnX+mxX)/2*sc,oy=cy-(mnY+mxY)/2*sc;
+  var tp=0;data.drones.forEach(function(d){tp+=d.path.length;});
+  document.getElementById('sc').textContent=data.drones.length;
+  document.getElementById('sp').textContent=tp;
+  document.getElementById('ss').textContent=data.source||'DroneSim';
+  document.getElementById('sxr').textContent=mnX.toFixed(0)+' ~ '+mxX.toFixed(0);
+  document.getElementById('syr').textContent=mnY.toFixed(0)+' ~ '+mxY.toFixed(0);
+  document.getElementById('sr').textContent=range.toFixed(0);
+  var ts=data.drones.map(function(d){return d.id.replace(/[0-9-]/g,'')});
+  var tu=[];ts.forEach(function(t){if(tu.indexOf(t)<0)tu.push(t);});
+  document.getElementById('stypes').textContent=tu.join(', ')||'mixed';
+  var hl='';data.drones.forEach(function(d,i){
+    hl+='<div class="li"><span class="ld" style="background:'+C[i%C.length]+'"></span>'+d.id+'</div>';
+  });document.getElementById('leg').innerHTML=hl;
+  ctx.clearRect(0,0,W,H);
+  var g=ctx.createRadialGradient(cx,cy,0,cx,cy,mr*1.2);
+  g.addColorStop(0,'#050d1a');g.addColorStop(1,'#000204');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(var r=0.2;r<=1.0;r+=0.2){
+    ctx.beginPath();ctx.arc(cx,cy,mr*r,0,Math.PI*2);
+    ctx.strokeStyle='rgba(0,212,255,'+((1-r)*0.04)+')';ctx.lineWidth=0.5;ctx.stroke();
+  }
+  ctx.strokeStyle='rgba(0,212,255,0.03)';ctx.lineWidth=0.5;
+  ctx.beginPath();ctx.moveTo(cx-mr,cy);ctx.lineTo(cx+mr,cy);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx,cy-mr);ctx.lineTo(cx,cy+mr);ctx.stroke();
+  data.drones.forEach(function(d,di){
+    var c2=C[di%C.length];
+    ctx.strokeStyle=c2;ctx.lineWidth=1.5;ctx.globalAlpha=0.5;
+    ctx.beginPath();
+    d.path.forEach(function(p,i){
+      var x=ox+p[0]*sc,y=oy+p[1]*sc;
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });ctx.stroke();
+    d.path.forEach(function(p,i){
+      if(i%Math.max(1,Math.floor(d.path.length/5))!==0)return;
+      var x=ox+p[0]*sc,y=oy+p[1]*sc;
+      ctx.shadowColor=c2;ctx.shadowBlur=6;ctx.globalAlpha=0.9;ctx.fillStyle=c2;
+      ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();
+      ctx.shadowBlur=0;
+    });
+  });
+  ctx.globalAlpha=1;ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(0,212,255,0.8)';ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(0,212,255,0.08)';ctx.beginPath();ctx.arc(cx,cy,8,0,Math.PI*2);ctx.fill();
+  document.getElementById('si').textContent='RANGE: '+(range/2).toFixed(0)+'m  DRONES: '+data.drones.length;
+}
+</script>
+</body>
+</html>

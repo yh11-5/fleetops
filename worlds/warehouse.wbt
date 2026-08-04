@@ -1,0 +1,155 @@
+#VRML_SIM R2024a utf8
+# Webots world: Warehouse environment for FleetOps
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2024a/projects/objects/factory/tools/Shelf.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2024a/projects/objects/obstacles/obstacles.urdf"
+
+WorldInfo {
+  title "FleetOps Warehouse"
+  basicTimeStep 32
+}
+
+Viewpoint {
+  orientation 0.5 0.8 0.2 1.2
+  position 8 12 15
+}
+
+TexturedBackgroundLight {
+}
+
+RectangleArena {
+  floorSize 30 30
+  floorTileSize 1 1
+  wallHeight 0
+}
+
+# ── Warehouse shelves ──────────────────────────────────────────
+Shelf {
+  translation -4 -3 0
+  size 2 2 3
+}
+Shelf {
+  translation -4 3 0
+  size 2 2 3
+}
+Shelf {
+  translation -4 0 0
+  size 2 2 3
+}
+Solid {
+  translation 0 6 0
+  children [
+    Shape {
+      appearance PBRAppearance { baseColor 0.6 0.6 0.6 }
+      geometry Box { size 4 0.5 2 }
+    }
+  ]
+  name "obstacle_wall"
+}
+Solid {
+  translation 0 -6 0
+  children [
+    Shape {
+      appearance PBRAppearance { baseColor 0.6 0.6 0.6 }
+      geometry Box { size 4 0.5 2 }
+    }
+  ]
+  name "obstacle_wall2"
+}
+
+# ── Pillars ────────────────────────────────────────────────────
+Solid {
+  translation 3 3 0
+  children [
+    Shape {
+      appearance PBRAppearance { baseColor 0.7 0.7 0.7 }
+      geometry Cylinder { height 3 radius 0.3 }
+    }
+  ]
+}
+Solid {
+  translation 3 -3 0
+  children [
+    Shape {
+      appearance PBRAppearance { baseColor 0.7 0.7 0.7 }
+      geometry Cylinder { height 3 radius 0.3 }
+    }
+  ]
+}
+
+# ── Robot (Pioneer 3-DX style) ────────────────────────────────
+Robot {
+  translation 0 0 0.1
+  rotation 0 0 1 0
+  children [
+    DEF BODY Shape {
+      appearance PBRAppearance {
+        baseColor 0.2 0.4 0.8
+        roughness 0.5
+      }
+      geometry Box { size 0.4 0.4 0.2 }
+    }
+    # LIDAR (rotating)
+    DEF LIDAR RotationalMotor {
+      name "lidar_motor"
+    }
+    DEF LIDAR_SENSOR Solid {
+      translation 0 0 0.15
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0 1 0 }
+          geometry Cylinder { height 0.05 radius 0.02 }
+        }
+        # Simulated laser ray
+        DEF LASER Group {
+          children [
+            Shape {
+              appearance PBRAppearance { emissiveColor 1 0 0 }
+              geometry Sphere { radius 0.01 }
+            }
+          ]
+        }
+      ]
+    }
+    # Wheels
+    DEF WHEEL_FL Solid {
+      translation 0.15 0.15 0
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.1 0.1 0.1 }
+          geometry Cylinder { height 0.05 radius 0.04 }
+        }
+      ]
+    }
+    DEF WHEEL_FR Solid {
+      translation 0.15 -0.15 0
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.1 0.1 0.1 }
+          geometry Cylinder { height 0.05 radius 0.04 }
+        }
+      ]
+    }
+    DEF WHEEL_RL Solid {
+      translation -0.15 0.15 0
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.1 0.1 0.1 }
+          geometry Cylinder { height 0.05 radius 0.04 }
+        }
+      ]
+    }
+    DEF WHEEL_RR Solid {
+      translation -0.15 -0.15 0
+      children [
+        Shape {
+          appearance PBRAppearance { baseColor 0.1 0.1 0.1 }
+          geometry Cylinder { height 0.05 radius 0.04 }
+        }
+      ]
+    }
+  ]
+  name "robot"
+  controller "<extern>"
+  supervisor TRUE
+}

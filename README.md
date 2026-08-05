@@ -4,7 +4,7 @@
     Full-stack C++ robot web control platform — epoll HTTP/WS server + ROS2
     <br>
     <img src="https://img.shields.io/badge/C%2B%2B-20-blue?style=flat-square">
-    <img src="https://img.shields.io/badge/build-passing-brightgreen?style=flat-square">
+    <a href="https://github.com/yh11-5/fleetops/actions"><img src="https://github.com/yh11-5/fleetops/actions/workflows/ci.yml/badge.svg"></a>
     <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
   </p>
 </p>

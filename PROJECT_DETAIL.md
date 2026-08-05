@@ -19,8 +19,7 @@ FleetOps builds a **C++20 HTTP/WebSocket server from scratch** (zero external we
 | epoll | Linux | Edge-triggered Reactor |
 | OpenSSL | - | WebSocket SHA-1 handshake |
 | rclcpp | Jazzy | ROS2 C++ client library |
-| TensorRT | 8.x | GPU-accelerated AI inference (optional) |
-| ONNX Runtime | - | CPU AI inference backend |
+| TensorRT | 11 (API 已迁移) | GPU-accelerated AI inference (optional, FP32；FP16/INT8 待迁移) |
 | Google Test | - | Unit testing |
 | CMake | 3.22+ | Build system |
 
@@ -113,8 +112,8 @@ epoll_create1 → epoll_ctl(ADD/MOD/DEL) → epoll_wait → dispatch
 | **Bridge** | `bridge/FleetOpsNode` | ROS2 pub/sub + web server integration |
 | **Control** | `control/RobotController` | IDLE/TELEOP/EXPLORE/AVOID modes |
 | **Perception** | `perception/ObstacleDetector` | LIDAR clustering (0.3m gap threshold) |
-| **AI** | `ai/InferenceEngine` | Factory: SIMULATED / ONNX_RUNTIME / TENSORRT |
-| **TensorRT** | `ai/TensorRTEngine` | GPU inference engine (FP32/FP16/INT8, CUDA, engine caching) |
+| **AI** | `ai/InferenceEngine` | Factory: SIMULATED / TENSORRT（优雅降级；ONNX 分支未实现） |
+| **TensorRT** | `ai/TensorRTEngine` | GPU inference engine（FP32, CUDA 流异步, 引擎缓存；FP16/INT8 待迁移） |
 | **Demo** | `demo/DemoSimulation` | Figure-8 trajectory, ray-cast LIDAR, battery |
 | **Hardware** | `hardware/SerialPort` | termios RAII driver, 9600–921600 baud |
 | **Frontend** | `www/index.html` | Dark-theme dashboard, LIDAR canvas, WS |
@@ -187,6 +186,13 @@ endif()
 ```
 
 **Result:** Single codebase supports both CPU and GPU modes via `-DUSE_TENSORRT=ON/OFF`.
+
+> **2026-08-05 现状核实（如实说明）**：ONNX Runtime 分支未实现——`InferenceEngine` 引用的
+> `ONNXEngine` 全仓库无定义、`WEBROBOT_USE_ONNX` 宏从未定义，属占位。TensorRT 分支完成
+> TRT 8→11 API 迁移（引擎缓存 / CUDA 流异步 / 性能基准），但 **FP16/INT8 已降级为 FP32**
+> （`TensorRTEngine` 中两处 `TODO(trt11)`），`exportBenchmark()`/`parseModelOutput()` 只声明未定义；
+> 应用层 `FleetOpsNode` 运行时硬编码 `Backend::SIMULATED`，TensorRT 分支需显式启用才生效。
+> 简历表述为"完成 TRT 11 API 迁移并编译验证通过"与现状一致。
 
 ### Problem 5: C++ Forward Declaration with Nested Namespace
 

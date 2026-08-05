@@ -57,6 +57,7 @@ private:
     void onWsMessage(WebSocketSession* session, const uint8_t* data,
                      size_t len, bool binary);
     void onWsClose(WebSocketSession* session);
+    void onConnClosed(TcpConnection* conn);  // TCP 连接关闭：清理关联 WS 会话 + 释放连接
 
     HttpResponse serveStatic(const std::string& path);  // 静态文件服务
     HttpResponse handleRequest(const HttpRequest& req);  // 路由分发

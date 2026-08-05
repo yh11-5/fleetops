@@ -216,7 +216,10 @@ net::HttpResponse FleetOpsNode::handleApiCmd(const net::HttpRequest& req)
     std::string action = parseParam("cmd");
     float speed = 0.3F;  // 默认速度 0.3 m/s
     auto speed_str = parseParam("speed");
-    if (!speed_str.empty()) speed = std::stof(speed_str);
+    if (!speed_str.empty()) {
+        try { speed = std::stof(speed_str); }
+        catch (...) { /* 非法 speed 值回退默认，避免网络线程抛异常终止进程 */ }
+    }
 
     if (action == "forward")       controller_->setCmd(speed, 0);
     else if (action == "backward") controller_->setCmd(-speed, 0);
@@ -246,8 +249,19 @@ net::HttpResponse FleetOpsNode::handleApiSetGoal(const net::HttpRequest& req)
         auto end = q.find('&', pos);
         return q.substr(pos, end - pos);
     };
-    float x = std::stof(parseParam("x"));
-    float y = std::stof(parseParam("y"));
+    float x = 0, y = 0;
+    try {
+        auto xs = parseParam("x");
+        auto ys = parseParam("y");
+        if (xs.empty() || ys.empty()) throw std::invalid_argument("missing param");
+        x = std::stof(xs);
+        y = std::stof(ys);
+    } catch (...) {
+        // ★ 参数缺失/非法时回 400，而不是在网络线程抛异常终止进程
+        return net::HttpResponse()
+            .setStatus(net::HttpResponse::Status::BAD_REQUEST)
+            .setBody("{\"error\":\"Invalid goal parameters\"}", "application/json");
+    }
 
     geometry_msgs::msg::PoseStamped goal;
     goal.header.stamp = this->now();
@@ -380,6 +394,11 @@ void FleetOpsNode::broadcastState()
     if (!http_server_) return;
 
     std::lock_guard<std::mutex> lock(mtx_);
+
+    // ★ 周期驱动运动控制器的安全超时检测（3 秒无指令自动驻车）。
+    //   此前 update() 从未被调用，安全驻车是死代码——浏览器断连后机器人会
+    //   按最后指令一直运动。现在由 10Hz 广播定时器驱动。
+    controller_->update();
 
     // 扫描超时检测：2 秒无新数据则标记扫描过期
     if (has_scan_) {

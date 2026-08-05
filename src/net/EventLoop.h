@@ -8,12 +8,15 @@
 // ============================================================================
 #pragma once
 
+#include <atomic>
 #include <functional>   // std::function
 #include <map>          // std::map
 #include <memory>
+#include <mutex>
 #include <vector>
 
-#include <sys/epoll.h>  // epoll_create1, epoll_ctl, epoll_wait
+#include <sys/epoll.h>      // epoll_create1, epoll_ctl, epoll_wait
+#include <sys/eventfd.h>    // eventfd（stop 唤醒）
 
 namespace fleetops::net {
 
@@ -51,9 +54,13 @@ private:
     static constexpr int kMaxEvents = 4096;
 
     int  epoll_fd_;          // epoll 实例的文件描述符（epoll_create1 的返回值）
-    bool quit_{false};       // 停止标志——loop() 检查此标志决定是否退出
+    int  wake_fd_{-1};       // eventfd：stop() 写入以唤醒阻塞的 epoll_wait（跨线程停止）
+    std::atomic<bool> quit_{false};  // 停止标志——loop() 检查此标志决定是否退出
 
     // ★ fd -> 回调 映射表：epoll_wait 返回 fd 后，根据事件类型查表
+    //   TcpConnection::close() 可被 ROS 广播线程调用（write 失败路径），会 removeFd，
+    //   与 loop() 线程的 find/遍历并发——需互斥保护。
+    std::mutex handlers_mtx_;
     std::map<int, EventCallback> read_handlers_;   // 读事件回调映射表
     std::map<int, EventCallback> write_handlers_;  // 写事件回调映射表
 

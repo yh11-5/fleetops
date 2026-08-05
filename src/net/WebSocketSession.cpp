@@ -40,19 +40,28 @@ void WebSocketSession::setCloseCallback(WsCloseCallback cb)
     on_close_ = std::move(cb);
 }
 
-// sendText: 文本帧 = 二进制帧（opcode 0x1），其余一致
+// sendText: 发送文本帧（opcode 0x1）
 void WebSocketSession::sendText(const std::string& text)
 {
-    sendBinary(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+    sendFrame(0x81, reinterpret_cast<const uint8_t*>(text.data()), text.size());
 }
 
-// sendBinary: 发送二进制帧（服务端→客户端，MASK=0）
-// 载荷长度按 RFC 6455 三种编码：<126 直接存；126~65535 用 2 字节扩展；>=65536 用 8 字节
+// sendBinary: 发送二进制帧（opcode 0x2）
 void WebSocketSession::sendBinary(const uint8_t* data, size_t len)
+{
+    sendFrame(0x82, data, len);
+}
+
+// sendFrame: 发送一帧（服务端→客户端，MASK=0）
+// ★ 注意 opcode 必须与类型一致：文本帧为 0x1、二进制帧为 0x2。
+//   此前 sendText 复用 sendBinary 的 0x82（二进制），浏览器端 JSON.parse(Blob)
+//   失败，导致整个前端可视化失效——已修复。
+// 载荷长度按 RFC 6455 三种编码：<126 直接存；126~65535 用 2 字节扩展；>=65536 用 8 字节
+void WebSocketSession::sendFrame(uint8_t opcode, const uint8_t* data, size_t len)
 {
     std::vector<uint8_t> frame;
 
-    frame.push_back(0x82);  // FIN(1) + opcode 0x2 (Binary)
+    frame.push_back(opcode);  // FIN(1) + opcode
 
     if (len < 126) {
         frame.push_back(static_cast<uint8_t>(len));

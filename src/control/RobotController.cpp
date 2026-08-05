@@ -14,7 +14,7 @@ namespace fleetops::control {
 RobotController::RobotController(
     rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub)
     : cmd_pub_(cmd_pub)
-    , last_cmd_time_(rclcpp::Time(0))  // 初始化为 0，第一次 update 自动停车
+    , last_cmd_ns_(0)  // 初始为 0，第一次 update 立即触发安全停车（无指令状态）
 {
     RCLCPP_INFO(rclcpp::get_logger("controller"),
                 "Safety timeout: %.1fs", SAFETY_TIMEOUT_S);
@@ -25,7 +25,7 @@ void RobotController::setCmd(float linear_x, float angular_z)
     mode_ = Mode::TELEOP;
     target_linear_ = linear_x;
     target_angular_ = angular_z;
-    last_cmd_time_ = rclcpp::Clock().now();  // 记录指令时间戳
+    last_cmd_ns_ = rclcpp::Clock().now().nanoseconds();  // 记录指令时间戳
 
     geometry_msgs::msg::Twist twist;
     twist.linear.x = linear_x;
@@ -41,7 +41,7 @@ void RobotController::startExplore()
     mode_ = Mode::EXPLORE;
     target_linear_ = 0.2;
     target_angular_ = 0.3;
-    last_cmd_time_ = rclcpp::Clock().now();
+    last_cmd_ns_ = rclcpp::Clock().now().nanoseconds();
     RCLCPP_INFO(rclcpp::get_logger("controller"), "EXPLORE mode started");
 }
 
@@ -70,7 +70,8 @@ void RobotController::update()
     // 安全超时检测
     if (mode_ == Mode::TELEOP || mode_ == Mode::EXPLORE) {
         auto now = rclcpp::Clock().now();
-        if ((now - last_cmd_time_).seconds() > SAFETY_TIMEOUT_S) {
+        int64_t last_ns = last_cmd_ns_.load();
+        if ((now - rclcpp::Time(last_ns)).seconds() > SAFETY_TIMEOUT_S) {
             mode_ = Mode::IDLE;
             target_linear_ = 0;
             target_angular_ = 0;
@@ -87,8 +88,8 @@ void RobotController::update()
 
     geometry_msgs::msg::Twist twist;
     if (mode_ == Mode::TELEOP) {
-        twist.linear.x = target_linear_;
-        twist.angular.z = target_angular_;
+        twist.linear.x = target_linear_.load();
+        twist.angular.z = target_angular_.load();
     } else if (mode_ == Mode::EXPLORE) {
         twist.linear.x = 0.2;
         twist.angular.z = 0.3;

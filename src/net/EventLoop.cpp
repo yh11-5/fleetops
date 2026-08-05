@@ -27,11 +27,23 @@ EventLoop::EventLoop()
     if (epoll_fd_ < 0) {
         throw std::runtime_error("epoll_create1 failed");
     }
+
+    // eventfd 用于跨线程唤醒 epoll_wait：stop() 写入一个计数，
+    // 让阻塞在 epoll_wait 的 loop 线程立即返回并检测到 quit_。
+    wake_fd_ = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (wake_fd_ < 0) {
+        throw std::runtime_error("eventfd failed");
+    }
+    epoll_event ev{};
+    ev.events = EPOLLIN;
+    ev.data.fd = wake_fd_;
+    epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, wake_fd_, &ev);
 }
 
 // 关闭 epoll fd 并清理所有注册的回调和 fd
 EventLoop::~EventLoop()
 {
+    if (wake_fd_ >= 0) ::close(wake_fd_);
     ::close(epoll_fd_);
     for (auto& [fd, _] : read_handlers_) {
         ::close(fd);
@@ -42,8 +54,10 @@ EventLoop::~EventLoop()
 
 void EventLoop::addReadFd(int fd, EventCallback cb)
 {
-    // 保存回调——epoll_wait 返回后查表调用
-    read_handlers_[fd] = std::move(cb);
+    {
+        std::lock_guard<std::mutex> lock(handlers_mtx_);
+        read_handlers_[fd] = std::move(cb);
+    }
 
     // EPOLLET 边缘触发：只通知一次，必须把数据读完
     epoll_event ev;
@@ -57,7 +71,10 @@ void EventLoop::addReadFd(int fd, EventCallback cb)
 
 void EventLoop::addWriteFd(int fd, EventCallback cb)
 {
-    write_handlers_[fd] = std::move(cb);
+    {
+        std::lock_guard<std::mutex> lock(handlers_mtx_);
+        write_handlers_[fd] = std::move(cb);
+    }
 
     epoll_event ev;
     ev.events = EPOLLOUT | EPOLLET;
@@ -79,8 +96,11 @@ void EventLoop::updateEvents(int fd, uint32_t events)
 
 void EventLoop::removeFd(int fd)
 {
-    read_handlers_.erase(fd);
-    write_handlers_.erase(fd);
+    {
+        std::lock_guard<std::mutex> lock(handlers_mtx_);
+        read_handlers_.erase(fd);
+        write_handlers_.erase(fd);
+    }
     epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, fd, nullptr);
 }
 
@@ -135,35 +155,59 @@ void EventLoop::loop()
         for (int i = 0; i < nfds; ++i) {
             int fd = events_[i].data.fd;
 
+            // wake_fd：跨线程唤醒信号（stop() 写入），读走计数并检查退出
+            if (fd == wake_fd_) {
+                uint64_t val;
+                ssize_t r = ::read(wake_fd_, &val, sizeof(val));
+                (void)r;
+                if (quit_.load()) break;
+                continue;
+            }
+
             // EPOLLHUP/EPOLLERR 与 EPOLLIN 一起处理：连接关闭时可能只触发
             // HUP 而不触发 IN，不处理会导致 fd 泄漏
             if (events_[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) {
-                auto it = read_handlers_.find(fd);
-                if (it != read_handlers_.end()) {
-                    it->second();  // 调用读回调（TcpConnection::handleRead）
+                EventCallback cb;
+                bool has = false;
+                {
+                    // 锁内拷贝回调、锁外执行：回调里可能再次调用 removeFd（如 close）
+                    std::lock_guard<std::mutex> lock(handlers_mtx_);
+                    auto it = read_handlers_.find(fd);
+                    if (it != read_handlers_.end()) { cb = it->second; has = true; }
                 }
+                if (has) cb();  // 调用读回调（TcpConnection::handleRead）
             }
 
             if (events_[i].events & EPOLLOUT) {
-                auto it = write_handlers_.find(fd);
-                if (it != write_handlers_.end()) {
-                    it->second();  // 调用写回调（TcpConnection::handleWrite）
+                EventCallback cb;
+                bool has = false;
+                {
+                    std::lock_guard<std::mutex> lock(handlers_mtx_);
+                    auto it = write_handlers_.find(fd);
+                    if (it != write_handlers_.end()) { cb = it->second; has = true; }
                 }
+                if (has) cb();  // 调用写回调（TcpConnection::handleWrite）
             }
         }
     }
 }
 
-// stop: 设置 quit_ = true 通知 loop() 退出。
-// 简化实现：不主动唤醒 epoll_wait，quit_ 在下次 epoll_wait 返回后被检测到
+// stop: 设置 quit_ = true 并通过 eventfd 唤醒阻塞在 epoll_wait 的 loop 线程。
+// 此前只设 quit_ 标志，空闲（无客户端、无定时器）时 epoll_wait(-1) 永久阻塞，
+// 进程无法退出——已用 eventfd 修复。
 void EventLoop::stop()
 {
     quit_ = true;
+    if (wake_fd_ >= 0) {
+        uint64_t one = 1;
+        ssize_t r = ::write(wake_fd_, &one, sizeof(one));
+        (void)r;
+    }
 }
 
 bool EventLoop::running() const
 {
-    return !quit_;
+    return !quit_.load();
 }
 
 } // namespace fleetops::net

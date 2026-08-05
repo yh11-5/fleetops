@@ -46,7 +46,11 @@ public:
     void setContext(void* ctx) { context_ = ctx; }     // 附加用户上下文
     void* context() const { return context_; }
 
+    TcpConnection* connection() const { return conn_; }  // 底层连接（供 HttpServer 清理用）
+
 private:
+    void sendFrame(uint8_t opcode, const uint8_t* data, size_t len);  // 发送一帧（opcode 指定类型）
+
     TcpConnection* conn_;         // 底层 TCP 连接
     void*          context_{nullptr};  // 用户上下文指针
 

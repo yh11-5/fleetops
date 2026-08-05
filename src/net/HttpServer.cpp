@@ -142,6 +142,10 @@ void HttpServer::onAccept()
         conn->setCloseCallback([self, conn](void*) {
             auto& vec = self->connections_;
             vec.erase(std::remove(vec.begin(), vec.end(), conn), vec.end());
+            // ★ 释放连接对象（此前只 erase 不 delete，每次连接关闭泄漏 ~64KB+）；
+            //   同时清理关联的 WebSocket 会话（TCP 直接断开时 onWsClose 不会触发）。
+            self->onConnClosed(conn);
+            delete conn;
         });
 
         char ip_str[INET_ADDRSTRLEN];
@@ -162,23 +166,27 @@ void HttpServer::onHttpMessage(TcpConnection* conn,
         conn->setContext(req);
     }
 
-    // 喂数据给解析器；feed() 返回 true 表示解析出一个完整请求
+    // 喂数据给解析器；feed() 返回 true 表示解析出一个完整请求。
+    // ★ feed() 返回 false 有两种情况：解析错误(ERROR) 或数据不完整(跨 TCP 分片)。
+    //   必须区分：只有 ERROR 才回 400 关连接；不完整应等下次回调继续喂。
+    //   此前把所有 false 都当解析失败，跨 TCP 分片的请求会被 400 误杀。
     if (!req->feed(data, len)) {
-        // 解析失败 → 400 响应 + 关闭连接
-        HttpResponse resp;
-        resp.setStatus(HttpResponse::Status::BAD_REQUEST);
-        resp.setBody("{\"error\":\"Bad Request\"}", "application/json");
-        conn->sendData(resp.build());
-        conn->setContext(nullptr);
-        delete req;
-        conn->close();
+        if (req->state() == HttpRequest::State::ERROR) {
+            // 解析错误 → 400 响应 + 关闭连接
+            HttpResponse resp;
+            resp.setStatus(HttpResponse::Status::BAD_REQUEST);
+            resp.setBody("{\"error\":\"Bad Request\"}", "application/json");
+            conn->sendData(resp.build());
+            conn->setContext(nullptr);
+            delete req;
+            conn->close();
+            return;
+        }
+        // 数据不完整（请求头/体被拆成多个 TCP 包）→ 等下次回调继续
         return;
     }
 
-    // 请求未完整（还在等更多 TCP 数据）→ 等下次回调再处理
-    if (req->state() != HttpRequest::State::DONE) {
-        return;
-    }
+    // feed() 返回 true 即 state == DONE，继续处理
 
     // WebSocket 升级请求
     if (req->isWebSocketUpgrade()) {
@@ -359,6 +367,22 @@ void HttpServer::onWsClose(WebSocketSession* session)
     auto& vec = ws_sessions_;
     vec.erase(std::remove(vec.begin(), vec.end(), session), vec.end());
     ws_delete_later_.push_back(session);
+}
+
+// TCP 连接关闭时调用：清理与该连接关联的 WebSocket 会话。
+// ★ 浏览器直接断 TCP（FIN/RST、无 WS Close 帧）时走的是 TcpConnection 的 close
+//   回调，onWsClose 不会触发，会话会一直留在 ws_sessions_（泄漏且继续被广播）。
+void HttpServer::onConnClosed(TcpConnection* conn)
+{
+    std::lock_guard<std::mutex> lock(ws_mutex_);
+    for (auto it = ws_sessions_.begin(); it != ws_sessions_.end();) {
+        if ((*it)->connection() == conn) {
+            ws_delete_later_.push_back(*it);
+            it = ws_sessions_.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 } // namespace fleetops::net

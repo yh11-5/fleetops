@@ -12,6 +12,8 @@
 // ============================================================================
 
 #include "ai/InferenceEngine.h"
+#include "ai/TensorRTEngine.h"   // createTensorRTEngine 声明（TRT 分支）
+#include <iostream>
 
 namespace fleetops::ai {
 

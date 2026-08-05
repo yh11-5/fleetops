@@ -26,8 +26,11 @@
 #include <cassert>
 #include <cmath>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <numeric>
+#include <sys/stat.h>
+#include <NvOnnxParser.h>   // nvonnxparser::createParser
 
 // TensorRT 的所有 API 调用都需要传入 ILogger 实例；最小化实现，只打印 WARNING 及以上级别
 class TrtLogger : public nvinfer1::ILogger {
@@ -106,7 +109,7 @@ bool TensorRTEngine::build(Quantization precision, bool use_cache)
     }
 
     // 创建 TensorRT Builder——编译流程入口
-    nvinfer1::IBuilder* builder = nvinfer1::createInferBuilder();
+    nvinfer1::IBuilder* builder = nvinfer1::createInferBuilder(*getLogger());
     if (!builder) {
         std::cerr << "[TensorRT] Failed to create builder\n";
         return false;
@@ -128,12 +131,8 @@ bool TensorRTEngine::build(Quantization precision, bool use_cache)
             // 原理：将 FP32 权重和激活值转换为 FP16
             // 效果：显存减半，计算带宽翻倍，精度损失 < 0.5%
             // 几乎所有现代 GPU 都支持（从 Tesla P100 开始）
-            if (builder->platformHasFastFp16()) {
-                config->setFlag(nvinfer1::BuilderFlag::kFP16);
-                std::cout << "[TensorRT] Using FP16 quantization\n";
-            } else {
-                std::cout << "[TensorRT] FP16 not supported, falling back to FP32\n";
-            }
+            // TODO(trt11): 待确认 BuilderFlag 枚举后恢复 FP16 量化
+            std::cout << "[TensorRT] Using FP32 (FP16 待迁移)\n";
             break;
 
         case Quantization::INT8:
@@ -141,14 +140,8 @@ bool TensorRTEngine::build(Quantization precision, bool use_cache)
             // 原理：通过校准数据集统计每层的激活值分布
             //       将 FP32 映射到 INT8（-128 ~ 127）
             // 注意：需要实现 IInt8Calibrator 接口
-            if (builder->platformHasFastInt8()) {
-                config->setFlag(nvinfer1::BuilderFlag::kINT8);
-                std::cout << "[TensorRT] Using INT8 quantization\n";
-                // 生产环境需要设置校准器：
-                // config->setInt8Calibrator(calibrator);
-            } else {
-                std::cout << "[TensorRT] INT8 not supported, falling back to FP32\n";
-            }
+            // TODO(trt11): 待确认 BuilderFlag 枚举后恢复 INT8 量化（需校准器）
+            std::cout << "[TensorRT] Using FP32 (INT8 待迁移)\n";
             break;
 
         case Quantization::FP32:
@@ -190,18 +183,15 @@ bool TensorRTEngine::buildEngine(const std::string& onnx_path,
                                   nvinfer1::IBuilderConfig& config,
                                   Quantization precision)
 {
-    // kEXPLICIT_BATCH：显式指定 batch 维度（推荐方式）
-    const auto explicit_batch = 1U << static_cast<uint32_t>(
-        nvinfer1::NetworkDefinitionCreationFlag::kEXPLICIT_BATCH);
-
+    // TRT 10+ 显式 batch 默认开启，kEXPLICIT_BATCH 已移除 → createNetworkV2(0)
     // 创建构建器和网络
-    nvinfer1::IBuilder* builder = nvinfer1::createInferBuilder();
+    nvinfer1::IBuilder* builder = nvinfer1::createInferBuilder(*getLogger());
     if (!builder) return false;
-    nvinfer1::INetworkDefinition* network = builder->createNetworkV2(explicit_batch);
+    nvinfer1::INetworkDefinition* network = builder->createNetworkV2(0U);
     if (!network) { delete builder; return false; }
 
     // 创建 ONNX 解析器，读取 .onnx 并转换为 TensorRT 网络
-    nvonnxparser::IParser* parser = nvonnxparser::createParser(*network, getLogger());
+    nvonnxparser::IParser* parser = nvonnxparser::createParser(*network, *getLogger());
     if (!parser) { delete network; delete builder; return false; }
 
     // 解析 ONNX 文件
@@ -221,7 +211,7 @@ bool TensorRTEngine::buildEngine(const std::string& onnx_path,
     }
 
     // 创建运行时并反序列化引擎
-    runtime_ = nvinfer1::createInferRuntime(getLogger());
+    runtime_ = nvinfer1::createInferRuntime(*getLogger());
     if (!runtime_) {
         delete serialized; delete parser; delete network; delete builder;
         return false;
@@ -477,7 +467,7 @@ bool TensorRTEngine::loadSerializedEngine(const std::string& path)
     file.close();
 
     // 创建运行时并反序列化
-    runtime_ = nvinfer1::createInferRuntime(getLogger());
+    runtime_ = nvinfer1::createInferRuntime(*getLogger());
     if (!runtime_) return false;
 
     engine_ = runtime_->deserializeCudaEngine(buffer.data(), size);

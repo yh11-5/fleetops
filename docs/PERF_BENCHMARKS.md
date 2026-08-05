@@ -14,7 +14,7 @@
 | P99 延迟 | 35.89ms | 24.48ms |
 | 最大延迟 | 65.50ms | 31.37ms |
 
-复现：`python3 /tmp/httptest.py 1000`（1000 并发 GET /api/status）。
+复现：`python3 scripts/bench_http.py 1000`（1000 并发 GET /api/status）。
 
 ## 2. WebSocket 长连接容量（持续接收状态推送）
 
@@ -29,7 +29,9 @@
 > 推送频率 ≈8 条/秒而非 10Hz：demo 机器人状态含变化检测去重（`FleetOpsNode` 的
 > `last_broadcast_` 缓存，JSON 无变化时跳过广播）。运动剧烈时逼近 10Hz。
 
-复现：`python3 /tmp/wstest.py 2000`（2000 并发 WS 连接保持 10s）。
+复现：`python3 scripts/bench_ws.py 2000`（2000 并发 WS 连接保持 10s）。
+
+> 两个脚本（`scripts/bench_http.py` / `scripts/bench_ws.py`）可随时复现本表数据。
 
 ## 3. 压测期间修复的缺陷（2026-08-05）
 

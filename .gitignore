@@ -1,5 +1,6 @@
 # Build
 build/
+build_test/
 install/
 *.o
 *.so

@@ -128,8 +128,11 @@ void WebSocketSession::feedData(const uint8_t* data, size_t len)
 
         // 控制帧：Close / Ping→Pong / Pong 忽略
         if (opcode == 0x8) {
+            // ★ 先保存 conn_ 再触发 on_close_：onWsClose 会从列表移除并（延迟）删除
+            //   session，若在 on_close_ 之后访问 this->conn_ 则是对已释放对象的 UAF。
+            TcpConnection* conn = conn_;
             if (on_close_) on_close_(this);
-            conn_->close();
+            conn->close();
             return;
         } else if (opcode == 0x9) {
             // RFC 6455：收到 Ping 必须回复 Pong，载荷原样 echo

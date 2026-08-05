@@ -44,6 +44,7 @@ HttpServer::~HttpServer()
 {
     // 析构顺序很重要：先删 WS 会话（依赖 TcpConnection），再删 TcpConnection（依赖 EventLoop）
     for (auto* ws : ws_sessions_) delete ws;
+    for (auto* ws : ws_delete_later_) delete ws;  // 延迟删除队列中未及释放的会话
 
     for (auto* conn : connections_) delete conn;
 
@@ -198,7 +199,11 @@ void HttpServer::onHttpMessage(TcpConnection* conn,
             ws->setCloseCallback([self, ws](void*) {
                 self->onWsClose(ws);
             });
-            ws_sessions_.push_back(ws);
+            {
+                // 与 broadcastWs 的遍历互斥（EventLoop 线程 vs ROS 广播线程）
+                std::lock_guard<std::mutex> lock(ws_mutex_);
+                ws_sessions_.push_back(ws);
+            }
 
             // 调用用户注册的 WS 处理器（如 FleetOpsNode 的 onWsConnected）
             it->second(ws);
@@ -317,11 +322,20 @@ HttpResponse HttpServer::serveStatic(const std::string& path)
 }
 
 // broadcastWs: 向所有 WS 客户端广播消息
+// ★ 加锁：ROS 广播线程在此遍历 ws_sessions_，而 EventLoop 线程可能在 onWsClose
+//   中同时 erase——无锁并发修改同一 vector 会导致迭代器失效/段错误。
 void HttpServer::broadcastWs(const std::string& message)
 {
-    for (auto* ws : ws_sessions_) {
-        ws->sendText(message);
+    std::vector<WebSocketSession*> pending_delete;
+    {
+        std::lock_guard<std::mutex> lock(ws_mutex_);
+        for (auto* ws : ws_sessions_) {
+            ws->sendText(message);
+        }
+        // 取出待释放会话，锁外统一 delete（避免持锁 delete 阻塞 EventLoop 线程）
+        pending_delete.swap(ws_delete_later_);
     }
+    for (auto* ws : pending_delete) delete ws;
 }
 
 // onWsMessage/onWsClose: WebSocket 会话管理
@@ -334,10 +348,17 @@ void HttpServer::onWsMessage(WebSocketSession* session,
 
 void HttpServer::onWsClose(WebSocketSession* session)
 {
-    // 从管理列表中移除并删除 WebSocket 会话（remove-erase 惯用法）
+    // 从管理列表中移除并延迟删除（remove-erase 惯用法）
+    // ★ 不能在此立即 delete session：
+    //   1. 调用栈上 WebSocketSession::feedData 仍在执行（Close 帧处理），
+    //      delete 后访问 this 是 UAF（见 WebSocketSession.cpp Close 帧分支）；
+    //   2. ws_sessions_ 可能正被广播线程 broadcastWs() 遍历，回调中 erase
+    //      会使其迭代器失效。
+    //   统一移入 ws_delete_later_，由 broadcastWs 在锁外安全释放。
+    std::lock_guard<std::mutex> lock(ws_mutex_);
     auto& vec = ws_sessions_;
     vec.erase(std::remove(vec.begin(), vec.end(), session), vec.end());
-    delete session;
+    ws_delete_later_.push_back(session);
 }
 
 } // namespace fleetops::net

@@ -21,6 +21,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,12 @@ private:
     // 活跃连接列表
     std::vector<TcpConnection*>       connections_;    // TCP 连接
     std::vector<WebSocketSession*>    ws_sessions_;    // WebSocket 会话
+
+    // ws_sessions_ 跨线程访问保护：ROS 广播线程 broadcastWs() 与
+    // EventLoop 线程 onWsClose() 并发读写，必须互斥。
+    std::mutex                        ws_mutex_;
+    // 已从活跃列表移除、待释放的会话（延迟删除，见 onWsClose）
+    std::vector<WebSocketSession*>    ws_delete_later_;
 };
 
 } // namespace fleetops::net

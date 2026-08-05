@@ -98,6 +98,18 @@ src/
     └── record.py        Rosbag recording helper
 ```
 
+## Performance
+
+Load-tested in `--demo` mode on this machine (2026-08-05, loopback, see
+[docs/PERF_BENCHMARKS.md](docs/PERF_BENCHMARKS.md)):
+
+- **HTTP**: 1000 concurrent `GET /api/status` — 1000/1000 success, P50 ≈ 7ms, P99 ≈ 25–36ms.
+- **WebSocket**: 2000 concurrent long-lived connections all kept active, receiving ~8 msg/s each (change-detection deduped 10Hz broadcasts).
+
+Testing surfaced and fixed two high-concurrency bugs (WS handshake OOB read in the
+Accept computation, and a use-after-free + unsynchronized vector access between the
+ROS broadcast thread and the event-loop thread) — details in the perf log.
+
 ## Key Achievements
 
 - "Built a full-stack robot control system integrating a custom C++20 epoll-based HTTP/WebSocket server with ROS2 middleware, LIDAR perception, and AI inference."

@@ -296,11 +296,12 @@ std::string HttpResponse::buildWebSocketUpgrade(const std::string& key)
     static const char b64[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-    // SHA-1 输出 20 字节 → Base64 需要 28 字符（20/3=6 组余 2 字节）
+    // SHA-1 输出 20 字节 → Base64 需要 28 字符（18 字节编成 24 字符，剩余 2 字节编成 3 字符 + 1 个 '='）
     // 每 3 字节一组编码为 4 个 Base64 字符
     std::string accept;
     accept.reserve(28);
-    for (int i = 0; i < 20; i += 3) {
+    int i = 0;
+    for (; i + 2 < 20; i += 3) {
         // 3 字节拼成 24 位整数
         uint32_t val = (static_cast<uint32_t>(hash[i]) << 16) |
                        (static_cast<uint32_t>(hash[i+1]) << 8) |
@@ -311,6 +312,13 @@ std::string HttpResponse::buildWebSocketUpgrade(const std::string& key)
         accept += b64[(val >> 6) & 0x3F];
         accept += b64[val & 0x3F];
     }
+    // 剩余 2 字节（hash[18..19]，16 bit）→ 3 个 Base64 字符 + 1 个 '=' 填充
+    uint32_t tail = (static_cast<uint32_t>(hash[i]) << 16) |
+                    (static_cast<uint32_t>(hash[i+1]) << 8);
+    accept += b64[(tail >> 18) & 0x3F];
+    accept += b64[(tail >> 12) & 0x3F];
+    accept += b64[(tail >> 6) & 0x3F];
+    accept += '=';
 
     // 构建 101 响应
     std::ostringstream oss;

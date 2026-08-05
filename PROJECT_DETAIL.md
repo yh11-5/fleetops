@@ -255,9 +255,8 @@ Achievements:
     LIDAR — the entire dashboard runs without any hardware or simulator
   • Added Linux serial port driver (termios RAII, 9600–921600 baud, parity, flow 
     control) for physical robot communication
-  • Built rosbag replay pipeline for testing with real recorded sensor data
   • Developed LIDAR obstacle detector (clustering + danger assessment) and 
-    abstract AI inference engine (Simulated/ONNX Runtime/TensorRT backends)
+    abstract AI inference engine (Simulated/TensorRT backends)
 
 Engineering Challenges Solved:
   • epoll ET data integrity — loop read until EAGAIN to prevent data loss
@@ -268,5 +267,15 @@ Engineering Challenges Solved:
 Key Differentiators:
   ✓ Full protocol stack implemented from scratch (socket → HTTP → WebSocket)
   ✓ Complete chain: Browser ↔ C++ Server ↔ ROS2 ↔ Robot/Simulator
-  ✓ Works standalone (--demo) or with real hardware (SerialPort/ROS2)
+  ✓ Standalone demo mode (--demo) runs the whole chain without hardware
+
+> **Known limitations（2026-08-05 深度审查确认）**：
+> - `RosbagReplay`（`src/replay/`）为占位实现：从未被 main/FleetOpsNode 引用，`spawnDemoTimer`
+>   创建的 `DemoSimulation` 从未 `start()`，未订阅/解析 bag。不构成实际 rosbag 回放能力。
+> - `hardware/SerialPort`（完整 termios 实现）未被任何业务代码引用，"real hardware"表述不准确；
+>   当前真正可运行的是 `--demo` 模式。
+> - `EventLoop::addTimer/removeTimer` 从未被调用（定时器路径未被使用）。
+> - `ObstacleDetector::hasDanger()` 已计算危险但未被控制器消费（避障闭环未接线，与简历一致——
+>   简历只写"障碍物检测"未写"避障"）。
+> - AI 后端现状见上文 "Problem 4" 之后的核实说明（ONNX 未实现、TRT 仅编译验证）。
 ```
